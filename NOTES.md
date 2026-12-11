@@ -1,0 +1,23 @@
+# quick-dash — notes
+
+Android link dashboard (flush icon grid, groups, bottom dock). Repo: matt-dvlp/quick-dash (public).
+Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone: ~/apps/quick-dash.
+
+## Build / release
+- Build only in GitHub Actions (`.github/workflows/build-apk.yml`), no local Gradle.
+- APK: https://github.com/matt-dvlp/quick-dash/releases/download/quick-dash-latest/quick-dash.apk
+- Signing: own private PKCS12 key (NOT Ping's). Secrets on the repo: QD_KEYSTORE_B64, QD_KEY_ALIAS, QD_STORE_PASS.
+  Local copy in ~/apps/quick-dash/.signing/ (gitignored; back it up — losing it means uninstall to update).
+- No `.debug` suffix: the test build IS the app, so the key matters (lesson 11).
+- versionCode = GITHUB_RUN_NUMBER. Build SHA + UTC time shown in the app.
+
+## Design (approved 2026-12-11)
+- Flush 0-radius tile grid, 3 columns, icon background fills the cell, name small mono bottom-left.
+- Bottom dock SEARCH / GROUPS / EDIT / ADD (ADD = accent block). Palette 1 "Espresso & Vermilion",
+  tokens in `ui/Theme.kt`. Fonts: Space Grotesk + JetBrains Mono (OFL, licences in /licenses).
+- Mock page to delete when no longer needed: /var/www/24282401.xyz/mock-quick-dash/
+
+## Plan (one push per slice)
+0 skeleton ✔ · 1 data model + JSON storage · 2 grid + dock + group pager · 3 installed-apps picker ·
+4 add by URL + icon fetch + share target · 5 groups · 6 edit mode + drag reorder · 7 search/sort/counter ·
+8 export/import · 9 About. Later: widget, pinned shortcuts, QR, light theme (palette 2).
