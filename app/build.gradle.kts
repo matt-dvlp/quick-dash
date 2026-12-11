@@ -1,3 +1,5 @@
+import java.time.Instant
+
 plugins {
 	alias(libs.plugins.android.application)
 	alias(libs.plugins.kotlin.compose)
@@ -6,7 +8,7 @@ plugins {
 
 // Build stamp shown on the About screen (lesson 5): git SHA + UTC time of this build.
 val gitSha = System.getenv("GITHUB_SHA")?.take(7) ?: "local"
-val buildTime = java.time.Instant.now().toString().take(16).replace('T', ' ') + " UTC"
+val buildTime = Instant.now().toString().take(16).replace('T', ' ') + " UTC"
 // Increases on every CI run so a newer build always installs over an older one.
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 

@@ -6,16 +6,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.gravity.quickdash.R
 
-/** Palette 1 "Espresso & Vermilion" (approved design). Tokens only; swap here to re-skin. */
+/** Palette 3 "Oxblood & Apricot" (chosen 2026-12-11, dark only). Tokens only; swap here to re-skin. */
 object QdColors {
-	val Bg = Color(0xFF170E08)
-	val Surface = Color(0xFF271B13)
-	val Surface2 = Color(0xFF36261C)
-	val Line = Color(0xFF4F3B2E)
-	val Text = Color(0xFFF6EEDC)
-	val Muted = Color(0xFFBAA88F)
-	val Accent = Color(0xFFF77036)
-	val OnAccent = Color(0xFF21110A)
+	val Bg = Color(0xFF1F0609)
+	val Surface = Color(0xFF340F14)
+	val Surface2 = Color(0xFF461920)
+	val Line = Color(0xFF662E37)
+	val Text = Color(0xFFFEEADB)
+	val Muted = Color(0xFFD5A39B)
+	val Accent = Color(0xFFFDB862)
+	val OnAccent = Color(0xFF290C08)
 }
 
 object QdFonts {
