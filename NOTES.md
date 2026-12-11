@@ -24,3 +24,4 @@ Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone
 
 ## Status log
 - 2026-12-11: slice 0 built and signed by CI (run 48694213159); cert SHA-256 4c:c2:b8:8e…32:18:35:6 matches the local keystore. Palette 3 in use.
+- 2026-12-11: slices 1+2 built (data model, LinkRepo JSON, flush grid, dock, group pager, GROUPS sheet). ADD = temporary demo tile; SEARCH/EDIT show a toast. "+ NEW GROUP" makes "Group N" (rename in the groups slice).
