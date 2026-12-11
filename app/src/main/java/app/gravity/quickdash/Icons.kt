@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.graphics.Rect
 import android.util.LruCache
 import java.io.File
@@ -67,6 +70,42 @@ object IconRenderer {
 		c.drawColor(bg)
 		drawCentred(c, src, p)
 		return Rendered(out, bg)
+	}
+
+	/**
+	 * App launcher icon → flush tile. Adaptive icons: background layer full-bleed, foreground layer
+	 * scaled so its visible zone is ~62% of the cell. Legacy icons go through the logo path.
+	 */
+	fun renderApp(src: Drawable): Rendered {
+		val d = src.constantState?.newDrawable()?.mutate() ?: src
+		if (Build.VERSION.SDK_INT >= 26 && d is AdaptiveIconDrawable) {
+			val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+			val c = Canvas(out)
+			val bg = d.background
+			if (bg != null) { bg.setBounds(0, 0, SIZE, SIZE); bg.draw(c) } else c.drawColor(CREAM_BG)
+			val fg = d.foreground
+			if (fg != null) {
+				val len = (SIZE * 0.93f).toInt()
+				val off = (SIZE - len) / 2
+				fg.setBounds(off, off, off + len, off + len)
+				fg.draw(c)
+			}
+			return Rendered(out, averageColor(out))
+		}
+		val plain = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+		d.setBounds(0, 0, SIZE, SIZE)
+		d.draw(Canvas(plain))
+		return renderLogo(plain)
+	}
+
+	private fun averageColor(b: Bitmap): Int {
+		val s = Bitmap.createScaledBitmap(b, 8, 8, true)
+		var r = 0L; var g = 0L; var bl = 0L
+		for (y in 0 until 8) for (x in 0 until 8) {
+			val px = s.getPixel(x, y)
+			r += (px shr 16) and 0xFF; g += (px shr 8) and 0xFF; bl += px and 0xFF
+		}
+		return (0xFF shl 24) or ((r / 64).toInt() shl 16) or ((g / 64).toInt() shl 8) or (bl / 64).toInt()
 	}
 
 	/** Draws the logo into the central ~62% of the cell, keeping its aspect ratio. */

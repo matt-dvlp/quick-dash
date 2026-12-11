@@ -41,6 +41,8 @@ class DashViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun addGroup(name: String) = change { it.copy(groups = it.groups + Group(name = name)) }
 
+	fun addTiles(list: List<Tile>) = change { it.copy(tiles = it.tiles + list) }
+
 	fun addTile(tile: Tile) = change { it.copy(tiles = it.tiles + tile) }
 
 	fun countOpen(tileId: String) = change { s ->

@@ -43,7 +43,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gravity.quickdash.AppEntry
 import app.gravity.quickdash.DashViewModel
+import app.gravity.quickdash.PickerIcons
 import app.gravity.quickdash.IconRenderer
 import app.gravity.quickdash.IconStore
 import app.gravity.quickdash.Shared
@@ -70,6 +72,7 @@ fun DashScreen(vm: DashViewModel) {
 	var jumpToLast by remember { mutableStateOf(false) }
 	var addSheet by remember { mutableStateOf(false) }
 	var addLink by remember { mutableStateOf<Shared?>(null) }
+	var picker by remember { mutableStateOf(false) }
 	BackHandler(sheet || addSheet) { sheet = false; addSheet = false }
 
 	// A link shared into the app from the Share menu opens the "new link" page.
@@ -110,7 +113,7 @@ fun DashScreen(vm: DashViewModel) {
 			BottomSheet(onDismiss = { addSheet = false }) {
 				sheetLabel("ADD")
 				SheetRow("WEB LINK", "paste or share a URL") { addSheet = false; addLink = Shared("", null) }
-				SheetRow("APP FROM PHONE", "next build") { soon(ctx) }
+				SheetRow("APP FROM PHONE", "installed apps + web apps") { addSheet = false; picker = true }
 			}
 		}
 		if (sheet) {
@@ -124,6 +127,20 @@ fun DashScreen(vm: DashViewModel) {
 					sheet = false
 				},
 				onDismiss = { sheet = false },
+			)
+		}
+		if (picker) {
+			AppPicker(
+				existing = s.tiles.filter { it.groupId == group.id }.mapNotNull { it.pkg }.toSet(),
+				groupName = group.name,
+				onCancel = { picker = false },
+				onConfirm = { list ->
+					picker = false
+					scope.launch {
+						val tiles = withContext(Dispatchers.IO) { list.map { buildAppTile(ctx, it, group.id) } }
+						vm.addTiles(tiles)
+					}
+				},
 			)
 		}
 		addLink?.let { link ->
@@ -268,6 +285,13 @@ private fun sheetLabel(text: String) {
 private fun soon(ctx: Context) = Toast.makeText(ctx, "Coming in a next build", Toast.LENGTH_SHORT).show()
 
 private fun openTile(ctx: Context, t: Tile) {
+	val pkg = t.pkg
+	if (pkg != null) {
+		val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
+		if (i == null) Toast.makeText(ctx, "App not installed", Toast.LENGTH_SHORT).show()
+		else ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		return
+	}
 	val u = t.url ?: return
 	try {
 		ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -283,4 +307,11 @@ private fun buildTile(ctx: Context, url: String, name: String, icon: Bitmap?, gr
 	val r = IconRenderer.renderLogo(icon)
 	IconStore.save(ctx, id, r.bitmap)
 	return Tile(id = id, title = name, url = url, groupId = groupId, hasIcon = true, color = r.color)
+}
+
+private fun buildAppTile(ctx: Context, e: AppEntry, groupId: String): Tile {
+	val id = newId()
+	val r = PickerIcons.get(ctx, e)
+	IconStore.save(ctx, id, r.bitmap)
+	return Tile(id = id, title = e.label, pkg = e.pkg, groupId = groupId, hasIcon = true, color = r.color)
 }
