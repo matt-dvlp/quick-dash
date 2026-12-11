@@ -12,11 +12,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
+/** A link handed to the app from outside (Share menu). */
+data class Shared(val url: String, val title: String?)
+
 class DashViewModel(app: Application) : AndroidViewModel(app) {
 	private val repo = LinkRepo(File(app.filesDir, "links.json"))
 	private val _state = MutableStateFlow<Store?>(null)
 	val state: StateFlow<Store?> = _state.asStateFlow()
 	private val saveLock = Mutex()
+
+	private val _shared = MutableStateFlow<Shared?>(null)
+	val shared: StateFlow<Shared?> = _shared.asStateFlow()
+
+	fun share(s: Shared?) { _shared.value = s }
 
 	init {
 		viewModelScope.launch(Dispatchers.IO) { _state.value = repo.load() }

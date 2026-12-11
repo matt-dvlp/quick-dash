@@ -1,5 +1,6 @@
 package app.gravity.quickdash.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -13,17 +14,26 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.gravity.quickdash.IconStore
 import app.gravity.quickdash.Tile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Flush 3-column grid: no gaps, every cell is a square filled with the icon background. */
 @Composable
@@ -58,25 +68,38 @@ fun letterColor(title: String): Color = letterColors[(title.hashCode() and 0x7ff
 
 @Composable
 private fun TileCell(tile: Tile, onOpen: (Tile) -> Unit) {
-	val bg = tile.color?.let { Color(it) } ?: letterColor(tile.title)
+	val ctx = LocalContext.current
+	val bmp by produceState<ImageBitmap?>(null, tile.id, tile.hasIcon) {
+		value = if (tile.hasIcon) withContext(Dispatchers.IO) { IconStore.load(ctx, tile.id)?.asImageBitmap() } else null
+	}
+	TileFace(
+		title = tile.title,
+		color = tile.color?.let { Color(it) },
+		image = bmp,
+		modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable { onOpen(tile) },
+	)
+}
+
+/** One flush tile: icon image (or coloured letter) filling the cell, name bottom-left. */
+@Composable
+fun TileFace(title: String, color: Color?, image: ImageBitmap?, modifier: Modifier = Modifier) {
+	val bg = color ?: letterColor(title)
 	val fg = if (bg.luminance() > 0.55f) Color(0xFF1A0D08) else Color.White
-	Box(
-		Modifier
-			.fillMaxWidth()
-			.aspectRatio(1f)
-			.background(bg)
-			.clickable { onOpen(tile) },
-	) {
-		BasicText(
-			tile.title.trim().take(1).uppercase(),
-			modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp),
-			style = TextStyle(
-				fontFamily = QdFonts.Grotesk,
-				fontWeight = FontWeight.Bold,
-				fontSize = 42.sp,
-				color = fg,
-			),
-		)
+	Box(modifier.background(bg)) {
+		if (image != null) {
+			Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+		} else {
+			BasicText(
+				title.trim().take(1).uppercase(),
+				modifier = Modifier.align(Alignment.Center).padding(bottom = 14.dp),
+				style = TextStyle(
+					fontFamily = QdFonts.Grotesk,
+					fontWeight = FontWeight.Bold,
+					fontSize = 42.sp,
+					color = fg,
+				),
+			)
+		}
 		Box(
 			Modifier
 				.align(Alignment.BottomStart)
@@ -85,7 +108,7 @@ private fun TileCell(tile: Tile, onOpen: (Tile) -> Unit) {
 				.background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))),
 		)
 		BasicText(
-			tile.title,
+			title,
 			modifier = Modifier.align(Alignment.BottomStart).padding(start = 7.dp, end = 7.dp, bottom = 6.dp),
 			maxLines = 1,
 			overflow = TextOverflow.Ellipsis,

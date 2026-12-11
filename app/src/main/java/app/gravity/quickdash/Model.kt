@@ -21,6 +21,8 @@ data class Tile(
 	val pkg: String? = null,
 	val groupId: String,
 	val opens: Int = 0,
+	/** True when icons/<id>.png exists (rendered flush tile image). */
+	val hasIcon: Boolean = false,
 	/** Fallback tile colour (ARGB) when no icon image is cached. */
 	val color: Int? = null,
 )

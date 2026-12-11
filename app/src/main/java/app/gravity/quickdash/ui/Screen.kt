@@ -3,6 +3,7 @@ package app.gravity.quickdash.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -12,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,23 +44,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gravity.quickdash.DashViewModel
+import app.gravity.quickdash.IconRenderer
+import app.gravity.quickdash.IconStore
+import app.gravity.quickdash.Shared
 import app.gravity.quickdash.Store
 import app.gravity.quickdash.Tile
+import app.gravity.quickdash.newId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
-
-// TEMPORARY (until the add-by-URL slice): ADD inserts one of these so the grid can be judged.
-private val demoSites = listOf(
-	"Wikipedia" to "https://www.wikipedia.org",
-	"GitHub" to "https://github.com",
-	"YouTube" to "https://www.youtube.com",
-	"Maps" to "https://maps.google.com",
-	"Reddit" to "https://www.reddit.com",
-	"Hacker News" to "https://news.ycombinator.com",
-	"Gravity" to "https://gravitydesign.it",
-	"OpenStreetMap" to "https://www.openstreetmap.org",
-	"Weather" to "https://wttr.in",
-)
 
 @Composable
 fun DashScreen(vm: DashViewModel) {
@@ -73,7 +68,15 @@ fun DashScreen(vm: DashViewModel) {
 	val pager = rememberPagerState { s.groups.size }
 	var sheet by remember { mutableStateOf(false) }
 	var jumpToLast by remember { mutableStateOf(false) }
-	BackHandler(sheet) { sheet = false }
+	var addSheet by remember { mutableStateOf(false) }
+	var addLink by remember { mutableStateOf<Shared?>(null) }
+	BackHandler(sheet || addSheet) { sheet = false; addSheet = false }
+
+	// A link shared into the app from the Share menu opens the "new link" page.
+	val shared by vm.shared.collectAsStateWithLifecycle()
+	LaunchedEffect(shared) {
+		shared?.let { addLink = it; vm.share(null) }
+	}
 
 	LaunchedEffect(s.groups.size) {
 		if (jumpToLast) {
@@ -100,11 +103,15 @@ fun DashScreen(vm: DashViewModel) {
 				onSearch = { soon(ctx) },
 				onGroups = { sheet = true },
 				onEdit = { soon(ctx) },
-				onAdd = {
-					val (name, url) = demoSites[count % demoSites.size]
-					vm.addTile(Tile(title = name, url = url, groupId = group.id))
-				},
+				onAdd = { addSheet = true },
 			)
+		}
+		if (addSheet) {
+			BottomSheet(onDismiss = { addSheet = false }) {
+				sheetLabel("ADD")
+				SheetRow("WEB LINK", "paste or share a URL") { addSheet = false; addLink = Shared("", null) }
+				SheetRow("APP FROM PHONE", "next build") { soon(ctx) }
+			}
 		}
 		if (sheet) {
 			GroupSheet(
@@ -117,6 +124,21 @@ fun DashScreen(vm: DashViewModel) {
 					sheet = false
 				},
 				onDismiss = { sheet = false },
+			)
+		}
+		addLink?.let { link ->
+			AddLinkScreen(
+				initialUrl = link.url,
+				initialTitle = link.title,
+				groupName = group.name,
+				onCancel = { addLink = null },
+				onSave = { url, name, icon ->
+					addLink = null
+					scope.launch {
+						val tile = withContext(Dispatchers.IO) { buildTile(ctx, url, name, icon, group.id) }
+						vm.addTile(tile)
+					}
+				},
 			)
 		}
 	}
@@ -164,7 +186,7 @@ private fun Header(name: String, count: Int, groups: Int, page: Int) {
 }
 
 @Composable
-private fun GroupSheet(store: Store, current: Int, onPick: (Int) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit) {
+private fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 	val none = remember { MutableInteractionSource() }
 	Box(
 		Modifier
@@ -181,36 +203,56 @@ private fun GroupSheet(store: Store, current: Int, onPick: (Int) -> Unit, onNew:
 				.navigationBarsPadding(),
 		) {
 			Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
-			sheetLabel("GROUPS")
-			store.groups.forEachIndexed { i, g ->
-				val on = i == current
-				val n = store.tiles.count { it.groupId == g.id }
-				Row(
-					Modifier
-						.fillMaxWidth()
-						.background(if (on) QdColors.Accent else QdColors.Surface)
-						.clickable { onPick(i) }
-						.padding(horizontal = 16.dp, vertical = 16.dp),
-				) {
-					BasicText(
-						g.name,
-						modifier = Modifier.weight(1f),
-						maxLines = 1,
-						style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (on) QdColors.OnAccent else QdColors.Text),
-					)
-					BasicText(
-						String.format(Locale.US, "%02d", n),
-						style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 13.sp, color = if (on) QdColors.OnAccent else QdColors.Muted),
-					)
-				}
-				Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
-			}
-			BasicText(
-				"+ NEW GROUP",
-				modifier = Modifier.fillMaxWidth().clickable(onClick = onNew).padding(horizontal = 16.dp, vertical = 18.dp),
-				style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, color = QdColors.Accent),
-			)
+			content()
 		}
+	}
+}
+
+@Composable
+private fun SheetRow(title: String, hint: String, onClick: () -> Unit) {
+	Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp)) {
+		BasicText(
+			title,
+			modifier = Modifier.weight(1f),
+			style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = QdColors.Text),
+		)
+		BasicText(hint, style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 11.sp, color = QdColors.Muted))
+	}
+	Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
+}
+
+@Composable
+private fun GroupSheet(store: Store, current: Int, onPick: (Int) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit) {
+	BottomSheet(onDismiss) {
+		sheetLabel("GROUPS")
+		store.groups.forEachIndexed { i, g ->
+			val on = i == current
+			val n = store.tiles.count { it.groupId == g.id }
+			Row(
+				Modifier
+					.fillMaxWidth()
+					.background(if (on) QdColors.Accent else QdColors.Surface)
+					.clickable { onPick(i) }
+					.padding(horizontal = 16.dp, vertical = 16.dp),
+			) {
+				BasicText(
+					g.name,
+					modifier = Modifier.weight(1f),
+					maxLines = 1,
+					style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (on) QdColors.OnAccent else QdColors.Text),
+				)
+				BasicText(
+					String.format(Locale.US, "%02d", n),
+					style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 13.sp, color = if (on) QdColors.OnAccent else QdColors.Muted),
+				)
+			}
+			Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
+		}
+		BasicText(
+			"+ NEW GROUP",
+			modifier = Modifier.fillMaxWidth().clickable(onClick = onNew).padding(horizontal = 16.dp, vertical = 18.dp),
+			style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, color = QdColors.Accent),
+		)
 	}
 }
 
@@ -232,4 +274,13 @@ private fun openTile(ctx: Context, t: Tile) {
 	} catch (e: ActivityNotFoundException) {
 		Toast.makeText(ctx, "No app can open this link", Toast.LENGTH_SHORT).show()
 	}
+}
+
+/** Renders + stores the icon (if any) and returns the tile. Runs off the main thread. */
+private fun buildTile(ctx: Context, url: String, name: String, icon: Bitmap?, groupId: String): Tile {
+	val id = newId()
+	if (icon == null) return Tile(id = id, title = name, url = url, groupId = groupId)
+	val r = IconRenderer.renderLogo(icon)
+	IconStore.save(ctx, id, r.bitmap)
+	return Tile(id = id, title = name, url = url, groupId = groupId, hasIcon = true, color = r.color)
 }
