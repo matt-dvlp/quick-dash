@@ -84,6 +84,7 @@ fun DashScreen(vm: DashViewModel) {
 	var picker by remember { mutableStateOf(false) }
 	var editing by remember { mutableStateOf(false) }
 	var editTile by remember { mutableStateOf<Tile?>(null) }
+	var searching by remember { mutableStateOf(false) }
 	BackHandler(sheet || addSheet) { sheet = false; addSheet = false }
 	BackHandler(editing && !sheet && !addSheet) { editing = false }
 
@@ -106,16 +107,22 @@ fun DashScreen(vm: DashViewModel) {
 
 	val page = pager.currentPage.coerceIn(0, s.groups.size - 1)
 	val group = s.groups[page]
+	// Edit mode always shows the manual order, so drag-reorder means what it says.
+	val sortMode = if (editing) "manual" else s.sort
 	val count = s.tiles.count { it.groupId == group.id }
 
 	Box(Modifier.fillMaxSize().background(QdColors.Bg)) {
 		Column(Modifier.fillMaxSize()) {
-			Header(group.name, count, s.groups.size, page, editing)
+			Header(
+				group.name, count, s.groups.size, page, editing, sortMode,
+				onSort = { if (!editing) vm.setSort(nextSort(s.sort)) },
+			)
 			HorizontalPager(pager, Modifier.weight(1f)) { p ->
 				val g = s.groups[p]
 				TileGrid(
-					tiles = s.tiles.filter { it.groupId == g.id },
+					tiles = sortTiles(s.tiles.filter { it.groupId == g.id }, sortMode),
 					editing = editing,
+					showOpens = sortMode == "opens",
 					onOpen = { t -> openTile(ctx, t); vm.countOpen(t.id) },
 					onEdit = { t -> editTile = t },
 					onRemove = { t -> prompt = Prompt.RemoveTile(t.id, t.title) },
@@ -124,10 +131,18 @@ fun DashScreen(vm: DashViewModel) {
 			}
 			Dock(
 				editing = editing,
-				onSearch = { soon(ctx) },
+				onSearch = { searching = true },
 				onGroups = { sheet = true },
 				onEdit = { editing = !editing },
 				onAdd = { addSheet = true },
+			)
+		}
+		if (searching) {
+			SearchScreen(
+				tiles = sortTiles(s.tiles, s.sort),
+				showOpens = s.sort == "opens",
+				onOpen = { t -> searching = false; openTile(ctx, t); vm.countOpen(t.id) },
+				onClose = { searching = false },
 			)
 		}
 		if (addSheet) {
@@ -244,23 +259,37 @@ fun DashScreen(vm: DashViewModel) {
 }
 
 @Composable
-private fun Header(name: String, count: Int, groups: Int, page: Int, editing: Boolean) {
+private fun Header(name: String, count: Int, groups: Int, page: Int, editing: Boolean, sort: String, onSort: () -> Unit) {
 	Column(Modifier.statusBarsPadding()) {
 		Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
-			BasicText(
-				buildAnnotatedString {
-					append(name)
-					withStyle(SpanStyle(color = QdColors.Accent)) { append("_") }
-				},
-				maxLines = 1,
-				style = TextStyle(
-					fontFamily = QdFonts.Mono,
-					fontWeight = FontWeight.SemiBold,
-					fontSize = 30.sp,
-					letterSpacing = (-1.2).sp,
-					color = QdColors.Text,
-				),
-			)
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				BasicText(
+					buildAnnotatedString {
+						append(name)
+						withStyle(SpanStyle(color = QdColors.Accent)) { append("_") }
+					},
+					modifier = Modifier.weight(1f),
+					maxLines = 1,
+					style = TextStyle(
+						fontFamily = QdFonts.Mono,
+						fontWeight = FontWeight.SemiBold,
+						fontSize = 30.sp,
+						letterSpacing = (-1.2).sp,
+						color = QdColors.Text,
+					),
+				)
+				BasicText(
+					"SORT: " + sortLabel(sort),
+					modifier = Modifier.clickable(onClick = onSort).padding(start = 12.dp, top = 10.dp, bottom = 10.dp),
+					style = TextStyle(
+						fontFamily = QdFonts.Mono,
+						fontWeight = FontWeight.SemiBold,
+						fontSize = 11.sp,
+						letterSpacing = 1.sp,
+						color = if (editing) QdColors.Muted else QdColors.Accent,
+					),
+				)
+			}
 			BasicText(
 				String.format(Locale.US, "%02d LINKS", count) + if (editing) "  ·  EDITING: DRAG TO REORDER, TAP TO EDIT" else "",
 				style = TextStyle(
@@ -478,6 +507,17 @@ private fun sheetLabel(text: String) {
 		modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 10.dp),
 		style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.sp, color = QdColors.Muted),
 	)
+}
+
+private fun nextSort(s: String) = when (s) { "manual" -> "opens"; "opens" -> "name"; else -> "manual" }
+
+private fun sortLabel(s: String) = when (s) { "opens" -> "MOST OPENED"; "name" -> "A-Z"; else -> "MANUAL" }
+
+/** Display order: manual keeps the stored order; opens = most opened first (stable); name = A-Z. */
+private fun sortTiles(list: List<Tile>, sort: String): List<Tile> = when (sort) {
+	"opens" -> list.sortedByDescending { it.opens }
+	"name" -> list.sortedBy { it.title.lowercase() }
+	else -> list
 }
 
 private fun soon(ctx: Context) = Toast.makeText(ctx, "Coming in a next build", Toast.LENGTH_SHORT).show()

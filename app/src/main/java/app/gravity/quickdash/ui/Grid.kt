@@ -60,11 +60,13 @@ fun TileGrid(
 	onRemove: (Tile) -> Unit,
 	onReorder: (List<String>) -> Unit,
 	modifier: Modifier = Modifier,
+	showOpens: Boolean = false,
+	emptyText: String = "NO LINKS YET\nTAP ADD",
 ) {
 	if (tiles.isEmpty()) {
 		Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
 			BasicText(
-				"NO LINKS YET\nTAP ADD",
+				emptyText,
 				style = TextStyle(
 					fontFamily = QdFonts.Mono,
 					fontWeight = FontWeight.SemiBold,
@@ -134,6 +136,7 @@ fun TileGrid(
 			TileCell(
 				tile = t,
 				editing = editing,
+				showOpens = showOpens,
 				dragging = dragging,
 				delta = if (dragging) dragDelta else Offset.Zero,
 				onClick = { if (editing) onEdit(t) else onOpen(t) },
@@ -155,6 +158,7 @@ fun letterColor(title: String): Color = letterColors[(title.hashCode() and 0x7ff
 private fun LazyGridItemScope.TileCell(
 	tile: Tile,
 	editing: Boolean,
+	showOpens: Boolean,
 	dragging: Boolean,
 	delta: Offset,
 	onClick: () -> Unit,
@@ -181,6 +185,13 @@ private fun LazyGridItemScope.TileCell(
 			image = bmp,
 			modifier = Modifier.fillMaxSize(),
 		)
+		if (showOpens && !editing && tile.opens > 0) {
+			BasicText(
+				tile.opens.toString(),
+				modifier = Modifier.align(Alignment.TopStart).background(Color(0xCC1F0609)).padding(horizontal = 6.dp, vertical = 3.dp),
+				style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, color = QdColors.Accent),
+			)
+		}
 		if (editing) {
 			Box(Modifier.fillMaxSize().background(Color(0x33000000)))
 			Box(

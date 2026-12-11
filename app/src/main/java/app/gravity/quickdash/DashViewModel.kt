@@ -90,6 +90,8 @@ class DashViewModel(app: Application) : AndroidViewModel(app) {
 		}
 	}
 
+	fun setSort(sort: String) = change { it.copy(sort = sort) }
+
 	fun addTiles(list: List<Tile>) = change { it.copy(tiles = it.tiles + list) }
 
 	fun addTile(tile: Tile) = change { it.copy(tiles = it.tiles + tile) }
