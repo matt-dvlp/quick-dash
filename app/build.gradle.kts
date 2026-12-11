@@ -17,7 +17,12 @@ val keystorePath: String? = System.getenv("QD_KEYSTORE")
 
 android {
 	namespace = "app.gravity.quickdash"
-	compileSdk = 37
+	// Compose 1.13.1 requires API 37.1 (minor SDK version).
+	compileSdk {
+		version = release(37) {
+			minorApiLevel = 1
+		}
+	}
 
 	defaultConfig {
 		applicationId = "app.gravity.quickdash"
