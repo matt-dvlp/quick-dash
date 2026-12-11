@@ -34,3 +34,9 @@ Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone
 - SEARCH in the dock opens `ui/Search.kt`: full screen, matches name/URL/package across ALL groups, empty query lists everything; tapping a result opens it and counts.
 - `SORT: MANUAL / MOST OPENED / A-Z` text button in the group header cycles `Store.sort` (global, saved). Edit mode always shows manual order (drag needs it) and the button is dimmed.
 - Open counter was already counted on every open; with MOST OPENED a small accent badge with the count shows on each tile.
+
+## 2026-12-11: Settings (export / import / about) built (CI pending, phone test pending)
+- Entry: GROUPS sheet, bottom row "SETTINGS · EXPORT / IMPORT / ABOUT" (dock stays 4 cells).
+- `Backup.kt`: one JSON file `quick-dash-<date>.json` = {format "quick-dash-backup", version 1, store, icons{tileId: base64 PNG}}. Picked with the system file picker (SAF CreateDocument / OpenDocument), so Drive, Downloads, etc. all work.
+- Import REPLACES everything after a confirm showing the link/group counts; tiles of unknown groups are dropped, tiles whose icon is missing fall back to the letter tile. Old icon files are deleted first.
+- About shows version (0.1.<run>), build SHA, build time, package.

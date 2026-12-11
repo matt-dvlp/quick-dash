@@ -85,6 +85,7 @@ fun DashScreen(vm: DashViewModel) {
 	var editing by remember { mutableStateOf(false) }
 	var editTile by remember { mutableStateOf<Tile?>(null) }
 	var searching by remember { mutableStateOf(false) }
+	var settings by remember { mutableStateOf(false) }
 	BackHandler(sheet || addSheet) { sheet = false; addSheet = false }
 	BackHandler(editing && !sheet && !addSheet) { editing = false }
 
@@ -145,6 +146,7 @@ fun DashScreen(vm: DashViewModel) {
 				onClose = { searching = false },
 			)
 		}
+		if (settings) SettingsScreen(vm, onClose = { settings = false })
 		if (addSheet) {
 			BottomSheet(onDismiss = { addSheet = false }) {
 				sheetLabel("ADD")
@@ -158,6 +160,7 @@ fun DashScreen(vm: DashViewModel) {
 				current = page,
 				onPick = { i -> sheet = false; scope.launch { pager.animateScrollToPage(i) } },
 				onNew = { prompt = Prompt.NewGroup },
+				onSettings = { sheet = false; settings = true },
 				onRename = { i -> prompt = Prompt.Rename(s.groups[i].id, s.groups[i].name) },
 				onMove = { i, d ->
 					vm.moveGroup(s.groups[i].id, d)
@@ -362,6 +365,7 @@ private fun GroupSheet(
 	current: Int,
 	onPick: (Int) -> Unit,
 	onNew: () -> Unit,
+	onSettings: () -> Unit,
 	onRename: (Int) -> Unit,
 	onMove: (Int, Int) -> Unit,
 	onDelete: (Int) -> Unit,
@@ -417,6 +421,12 @@ private fun GroupSheet(
 			modifier = Modifier.fillMaxWidth().clickable(onClick = onNew).padding(horizontal = 16.dp, vertical = 18.dp),
 			style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, color = QdColors.Accent),
 		)
+		Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
+		BasicText(
+			"SETTINGS  ·  EXPORT / IMPORT / ABOUT",
+			modifier = Modifier.fillMaxWidth().clickable(onClick = onSettings).padding(horizontal = 16.dp, vertical = 18.dp),
+			style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, letterSpacing = 1.sp, color = QdColors.Muted),
+		)
 	}
 }
 
@@ -470,7 +480,7 @@ private fun NamePrompt(title: String, initial: String, okLabel: String, onCancel
 }
 
 @Composable
-private fun ConfirmPrompt(title: String, body: String, confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmPrompt(title: String, body: String, confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
 	val none = remember { MutableInteractionSource() }
 	BackHandler(onBack = onCancel)
 	Box(

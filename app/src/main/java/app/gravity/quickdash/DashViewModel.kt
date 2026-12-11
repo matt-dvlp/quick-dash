@@ -90,6 +90,11 @@ class DashViewModel(app: Application) : AndroidViewModel(app) {
 		}
 	}
 
+	/** Replaces the whole store (settings import). Icons must already be written. */
+	fun replaceAll(store: Store) = change { store }
+
+	fun currentStore(): Store? = _state.value
+
 	fun setSort(sort: String) = change { it.copy(sort = sort) }
 
 	fun addTiles(list: List<Tile>) = change { it.copy(tiles = it.tiles + list) }
