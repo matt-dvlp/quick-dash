@@ -28,6 +28,11 @@ object IconStore {
 		cache.put(id, bmp)
 	}
 
+	fun delete(ctx: Context, id: String) {
+		file(ctx, id).delete()
+		cache.remove(id)
+	}
+
 	fun load(ctx: Context, id: String): Bitmap? =
 		cache.get(id) ?: BitmapFactory.decodeFile(file(ctx, id).path)?.also { cache.put(id, it) }
 }

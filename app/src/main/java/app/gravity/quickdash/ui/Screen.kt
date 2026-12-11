@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -33,12 +36,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +76,8 @@ fun DashScreen(vm: DashViewModel) {
 	val pager = rememberPagerState { s.groups.size }
 	var sheet by remember { mutableStateOf(false) }
 	var jumpToLast by remember { mutableStateOf(false) }
+	var pendingPage by remember { mutableStateOf<Int?>(null) }
+	var prompt by remember { mutableStateOf<Prompt?>(null) }
 	var addSheet by remember { mutableStateOf(false) }
 	var addLink by remember { mutableStateOf<Shared?>(null) }
 	var picker by remember { mutableStateOf(false) }
@@ -81,6 +89,10 @@ fun DashScreen(vm: DashViewModel) {
 		shared?.let { addLink = it; vm.share(null) }
 	}
 
+	// After reorder/delete: keep the pager on the same group (instant jump once the list updated).
+	LaunchedEffect(s.groups) {
+		pendingPage?.let { pager.scrollToPage(it.coerceIn(0, s.groups.size - 1)); pendingPage = null }
+	}
 	LaunchedEffect(s.groups.size) {
 		if (jumpToLast) {
 			pager.animateScrollToPage(s.groups.size - 1)
@@ -121,13 +133,40 @@ fun DashScreen(vm: DashViewModel) {
 				store = s,
 				current = page,
 				onPick = { i -> sheet = false; scope.launch { pager.animateScrollToPage(i) } },
-				onNew = {
-					vm.addGroup("Group ${s.groups.size + 1}")
-					jumpToLast = true
-					sheet = false
+				onNew = { prompt = Prompt.NewGroup },
+				onRename = { i -> prompt = Prompt.Rename(s.groups[i].id, s.groups[i].name) },
+				onMove = { i, d ->
+					vm.moveGroup(s.groups[i].id, d)
+					pendingPage = when (page) { i -> i + d; i + d -> i; else -> page }
 				},
+				onDelete = { i -> prompt = Prompt.Delete(s.groups[i].id, s.groups[i].name, s.tiles.count { it.groupId == s.groups[i].id }) },
 				onDismiss = { sheet = false },
 			)
+		}
+		prompt?.let { p ->
+			when (p) {
+				is Prompt.NewGroup -> NamePrompt("NEW GROUP", "", "OK", onCancel = { prompt = null }) { name ->
+					prompt = null
+					vm.addGroup(name)
+					jumpToLast = true
+					sheet = false
+				}
+				is Prompt.Rename -> NamePrompt("RENAME GROUP", p.name, "SAVE", onCancel = { prompt = null }) { name ->
+					prompt = null
+					vm.renameGroup(p.id, name)
+				}
+				is Prompt.Delete -> ConfirmPrompt(
+					title = "DELETE ${p.name.uppercase()}?",
+					body = if (p.links == 0) "This group is empty." else "Its ${p.links} link${if (p.links == 1) "" else "s"} will be deleted too.",
+					confirm = "DELETE",
+					onCancel = { prompt = null },
+				) {
+					val idx = s.groups.indexOfFirst { it.id == p.id }
+					prompt = null
+					if (idx in 0 until page) pendingPage = page - 1 else if (idx == page) pendingPage = page
+					vm.deleteGroup(p.id)
+				}
+			}
 		}
 		if (picker) {
 			AppPicker(
@@ -238,30 +277,65 @@ private fun SheetRow(title: String, hint: String, onClick: () -> Unit) {
 	Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
 }
 
+private sealed class Prompt {
+	data object NewGroup : Prompt()
+	class Rename(val id: String, val name: String) : Prompt()
+	class Delete(val id: String, val name: String, val links: Int) : Prompt()
+}
+
 @Composable
-private fun GroupSheet(store: Store, current: Int, onPick: (Int) -> Unit, onNew: () -> Unit, onDismiss: () -> Unit) {
+private fun GroupSheet(
+	store: Store,
+	current: Int,
+	onPick: (Int) -> Unit,
+	onNew: () -> Unit,
+	onRename: (Int) -> Unit,
+	onMove: (Int, Int) -> Unit,
+	onDelete: (Int) -> Unit,
+	onDismiss: () -> Unit,
+) {
+	var editing by remember { mutableStateOf(false) }
 	BottomSheet(onDismiss) {
-		sheetLabel("GROUPS")
+		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.weight(1f)) { sheetLabel("GROUPS") }
+			BasicText(
+				if (editing) "DONE" else "EDIT",
+				modifier = Modifier.clickable { editing = !editing }.padding(horizontal = 16.dp, vertical = 14.dp),
+				style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 1.sp, color = QdColors.Accent),
+			)
+		}
 		store.groups.forEachIndexed { i, g ->
 			val on = i == current
 			val n = store.tiles.count { it.groupId == g.id }
+			val fg = if (on) QdColors.OnAccent else QdColors.Text
 			Row(
 				Modifier
 					.fillMaxWidth()
 					.background(if (on) QdColors.Accent else QdColors.Surface)
-					.clickable { onPick(i) }
-					.padding(horizontal = 16.dp, vertical = 16.dp),
+					.clickable { if (editing) onRename(i) else onPick(i) }
+					.padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = if (editing) 8.dp else 16.dp),
+				verticalAlignment = Alignment.CenterVertically,
 			) {
-				BasicText(
-					g.name,
-					modifier = Modifier.weight(1f),
-					maxLines = 1,
-					style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = if (on) QdColors.OnAccent else QdColors.Text),
-				)
-				BasicText(
-					String.format(Locale.US, "%02d", n),
-					style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 13.sp, color = if (on) QdColors.OnAccent else QdColors.Muted),
-				)
+				Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+					BasicText(
+						g.name,
+						maxLines = 1,
+						style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = fg),
+					)
+					if (editing) {
+						BasicText("TAP TO RENAME", style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 9.5.sp, letterSpacing = 0.5.sp, color = if (on) QdColors.OnAccent else QdColors.Muted))
+					}
+				}
+				if (editing) {
+					SquareButton("▲", fg, i > 0) { onMove(i, -1) }
+					SquareButton("▼", fg, i < store.groups.size - 1) { onMove(i, 1) }
+					SquareButton("✕", fg, store.groups.size > 1) { onDelete(i) }
+				} else {
+					BasicText(
+						String.format(Locale.US, "%02d", n),
+						style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 13.sp, color = if (on) QdColors.OnAccent else QdColors.Muted),
+					)
+				}
 			}
 			Box(Modifier.fillMaxWidth().height(1.dp).background(QdColors.Line))
 		}
@@ -270,6 +344,86 @@ private fun GroupSheet(store: Store, current: Int, onPick: (Int) -> Unit, onNew:
 			modifier = Modifier.fillMaxWidth().clickable(onClick = onNew).padding(horizontal = 16.dp, vertical = 18.dp),
 			style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, letterSpacing = 1.sp, color = QdColors.Accent),
 		)
+	}
+}
+
+@Composable
+private fun SquareButton(glyph: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
+	Box(
+		Modifier
+			.size(44.dp)
+			.clickable(enabled = enabled, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		BasicText(glyph, style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 15.sp, color = if (enabled) color else color.copy(alpha = 0.25f)))
+	}
+}
+
+/** Centred card with one text field (new group / rename). */
+@Composable
+private fun NamePrompt(title: String, initial: String, okLabel: String, onCancel: () -> Unit, onOk: (String) -> Unit) {
+	var text by remember { mutableStateOf(initial) }
+	val focus = remember { FocusRequester() }
+	val none = remember { MutableInteractionSource() }
+	BackHandler(onBack = onCancel)
+	LaunchedEffect(Unit) { focus.requestFocus() }
+	val valid = text.isNotBlank()
+	Box(
+		Modifier
+			.fillMaxSize()
+			.background(Color(0xB3000000))
+			.clickable(interactionSource = none, indication = null, onClick = onCancel)
+			.imePadding(),
+		contentAlignment = Alignment.Center,
+	) {
+		Column(
+			Modifier
+				.padding(horizontal = 24.dp)
+				.fillMaxWidth()
+				.background(QdColors.Surface)
+				.border(1.dp, QdColors.Line)
+				.clickable(interactionSource = none, indication = null) {},
+		) {
+			Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+				FieldLabel(title)
+				QdField(text, { if (it.length <= 24) text = it }, "name", KeyboardType.Text, Modifier.focusRequester(focus))
+			}
+			Row(Modifier.fillMaxWidth().height(56.dp)) {
+				BarButton("CANCEL", 1f, QdColors.Surface, QdColors.Text, true, onCancel)
+				BarButton(okLabel, 1f, if (valid) QdColors.Accent else QdColors.Surface2, if (valid) QdColors.OnAccent else QdColors.Muted, valid) { onOk(text.trim()) }
+			}
+		}
+	}
+}
+
+@Composable
+private fun ConfirmPrompt(title: String, body: String, confirm: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+	val none = remember { MutableInteractionSource() }
+	BackHandler(onBack = onCancel)
+	Box(
+		Modifier
+			.fillMaxSize()
+			.background(Color(0xB3000000))
+			.clickable(interactionSource = none, indication = null, onClick = onCancel),
+		contentAlignment = Alignment.Center,
+	) {
+		Column(
+			Modifier
+				.padding(horizontal = 24.dp)
+				.fillMaxWidth()
+				.background(QdColors.Surface)
+				.border(1.dp, QdColors.Line)
+				.clickable(interactionSource = none, indication = null) {},
+		) {
+			Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				BasicText(title, style = TextStyle(fontFamily = QdFonts.Grotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = QdColors.Text))
+				BasicText(body, style = TextStyle(fontFamily = QdFonts.Mono, fontSize = 12.sp, color = QdColors.Muted))
+			}
+			Row(Modifier.fillMaxWidth().height(56.dp)) {
+				BarButton("CANCEL", 1f, QdColors.Surface, QdColors.Text, true, onCancel)
+				BarButton(confirm, 1f, QdColors.Accent, QdColors.OnAccent, true, onConfirm)
+			}
+		}
 	}
 }
 

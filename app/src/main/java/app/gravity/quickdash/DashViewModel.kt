@@ -41,6 +41,31 @@ class DashViewModel(app: Application) : AndroidViewModel(app) {
 
 	fun addGroup(name: String) = change { it.copy(groups = it.groups + Group(name = name)) }
 
+	fun renameGroup(id: String, name: String) = change { st ->
+		st.copy(groups = st.groups.map { if (it.id == id) it.copy(name = name) else it })
+	}
+
+	/** Swap a group with its neighbour (delta -1 = earlier, +1 = later). */
+	fun moveGroup(id: String, delta: Int) = change { st ->
+		val i = st.groups.indexOfFirst { it.id == id }
+		val j = i + delta
+		if (i < 0 || j !in st.groups.indices) st else {
+			val l = st.groups.toMutableList()
+			l[i] = st.groups[j].also { l[j] = st.groups[i] }
+			st.copy(groups = l)
+		}
+	}
+
+	/** Deletes a group together with its links (and their cached icon images). Keeps at least one group. */
+	fun deleteGroup(id: String) {
+		val cur = _state.value ?: return
+		if (cur.groups.size <= 1) return
+		val gone = cur.tiles.filter { it.groupId == id }
+		change { st -> st.copy(groups = st.groups.filter { it.id != id }, tiles = st.tiles.filter { it.groupId != id }) }
+		val ctx = getApplication<Application>()
+		viewModelScope.launch(Dispatchers.IO) { gone.forEach { IconStore.delete(ctx, it.id) } }
+	}
+
 	fun addTiles(list: List<Tile>) = change { it.copy(tiles = it.tiles + list) }
 
 	fun addTile(tile: Tile) = change { it.copy(tiles = it.tiles + tile) }
