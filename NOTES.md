@@ -21,3 +21,6 @@ Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone
 0 skeleton ✔ · 1 data model + JSON storage · 2 grid + dock + group pager · 3 installed-apps picker ·
 4 add by URL + icon fetch + share target · 5 groups · 6 edit mode + drag reorder · 7 search/sort/counter ·
 8 export/import ("Export settings" + "Import settings" buttons, user request 2026-12-11, in a Settings screen reachable from the dock) · 9 About. Later: widget, pinned shortcuts, QR, light theme.
+
+## Status log
+- 2026-12-11: slice 0 built and signed by CI (run 48694213159); cert SHA-256 4c:c2:b8:8e…32:18:35:6 matches the local keystore. Palette 3 in use.
