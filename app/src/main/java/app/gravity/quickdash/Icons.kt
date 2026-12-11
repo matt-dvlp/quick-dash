@@ -33,6 +33,9 @@ object IconStore {
 		cache.remove(id)
 	}
 
+	/** Cached bitmap only (no disk read), so a tile can draw its icon on the first frame. */
+	fun peek(id: String): Bitmap? = cache.get(id)
+
 	fun load(ctx: Context, id: String): Bitmap? =
 		cache.get(id) ?: BitmapFactory.decodeFile(file(ctx, id).path)?.also { cache.put(id, it) }
 }

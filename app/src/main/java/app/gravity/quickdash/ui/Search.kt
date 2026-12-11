@@ -88,6 +88,7 @@ fun SearchScreen(
 			modifier = Modifier.weight(1f),
 			showOpens = showOpens,
 			emptyText = "NOTHING MATCHES",
+			useSizes = false,
 		)
 	}
 }

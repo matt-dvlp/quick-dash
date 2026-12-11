@@ -40,3 +40,11 @@ Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone
 - `Backup.kt`: one JSON file `quick-dash-<date>.json` = {format "quick-dash-backup", version 1, store, icons{tileId: base64 PNG}}. Picked with the system file picker (SAF CreateDocument / OpenDocument), so Drive, Downloads, etc. all work.
 - Import REPLACES everything after a confirm showing the link/group counts; tiles of unknown groups are dropped, tiles whose icon is missing fall back to the letter tile. Old icon files are deleted first.
 - About shows version (0.1.<run>), build SHA, build time, package.
+
+## 2026-12-11: tile sizes built (CI pending, phone test pending)
+- Phone tests 12-11 passed: group edit/rename/reorder, export + re-import, tile rename/remove/move, sorting. Then asked for bigger tiles.
+- Four fixed sizes only (`TileSize.all`): 1x1, 2x1, 3x1 (full row), 2x2. `Tile.w/h` default 1 (old links.json and backups load as 1x1; invalid pairs count as 1x1, Backup.clean fixes them). Picked in the EDIT_ page, SIZE row with a little footprint drawing.
+- Layout (`ui/Pack.kt`): first-fit packing in list order, like CSS grid-auto-flow dense, so later 1x1 tiles back-fill gaps next to wide/big tiles (visual order can differ from list order). LazyVerticalGrid has no row span, so the grid is now a LazyColumn of "bands" (rows no tile crosses), each band one custom Layout; only visible bands compose.
+- Drag reorder works on rects from the packing (content coords = pointer + scroll). After a swap the dragged tile can sit under the displaced one, so that target is blocked until the finger leaves it (otherwise it swaps back every move). The old swap animation (animateItem) is gone with the grid.
+- Wide tiles: square icon drawn Fit, centred on the average colour of the icon's outer ring. Icons are 192 px, so a 2x2 looks soft for favicon-based links (app icons are fine). Idea if it bothers: render big tiles from a larger source.
+- Search ignores sizes (every result 1x1).

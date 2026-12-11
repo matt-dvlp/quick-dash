@@ -48,6 +48,7 @@ object BackupIo {
 	fun clean(b: Backup): Store {
 		val ids = b.store.groups.map { it.id }.toSet()
 		val tiles = b.store.tiles.filter { it.groupId in ids }.map { if (it.hasIcon && it.id !in b.icons) it.copy(hasIcon = false) else it }
+			.map { if (TileSize.valid(it.w, it.h)) it else it.copy(w = 1, h = 1) }
 		return b.store.copy(tiles = tiles)
 	}
 

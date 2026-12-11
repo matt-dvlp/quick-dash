@@ -3,6 +3,7 @@ package app.gravity.quickdash.ui
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,7 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +50,7 @@ import app.gravity.quickdash.IconStore
 import app.gravity.quickdash.LinkFetch
 import app.gravity.quickdash.Rendered
 import app.gravity.quickdash.Tile
+import app.gravity.quickdash.TileSize
 import app.gravity.quickdash.renderPackage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,6 +75,7 @@ fun EditTileScreen(
 	var url by remember { mutableStateOf(tile.url ?: "") }
 	var groupId by remember { mutableStateOf(tile.groupId) }
 	var openWith by remember { mutableStateOf(tile.openWith) }
+	var tileSize by remember { mutableStateOf(if (TileSize.valid(tile.w, tile.h)) tile.w to tile.h else 1 to 1) }
 	var change by remember { mutableStateOf(IconChange.KEEP) }
 	var fresh by remember { mutableStateOf<Rendered?>(null) }
 	var busy by remember { mutableStateOf(false) }
@@ -154,6 +160,11 @@ fun EditTileScreen(
 				if (change != IconChange.KEEP) Chip("UNDO", false) { change = IconChange.KEEP }
 			}
 
+			Section("SIZE")
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				TileSize.all.forEach { sz -> SizeChip(sz.first, sz.second, sz == tileSize) { tileSize = sz } }
+			}
+
 			if (groups.size > 1) {
 				Section("GROUP")
 				FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,13 +200,38 @@ fun EditTileScreen(
 				BarButton("CANCEL", 1f, QdColors.Surface, QdColors.Text, true, onCancel)
 				BarButton("SAVE", 1.3f, if (valid) QdColors.Accent else QdColors.Surface2, if (valid) QdColors.OnAccent else QdColors.Muted, valid) {
 					onSave(
-						tile.copy(title = name.trim(), url = if (isLink) normUrl else null, groupId = groupId, openWith = openWith),
+						tile.copy(title = name.trim(), url = if (isLink) normUrl else null, groupId = groupId, openWith = openWith, w = tileSize.first, h = tileSize.second),
 						change,
 						fresh,
 					)
 				}
 			}
 		}
+	}
+}
+
+/** Size choice: a little drawing of the footprint (3 columns wide, 2 rows) plus its label. */
+@Composable
+private fun SizeChip(w: Int, h: Int, on: Boolean, onClick: () -> Unit) {
+	val fg = if (on) QdColors.OnAccent else QdColors.Text
+	Column(
+		Modifier
+			.background(if (on) QdColors.Accent else QdColors.Surface2)
+			.border(1.dp, if (on) QdColors.Accent else QdColors.Line)
+			.clickable(onClick = onClick)
+			.padding(horizontal = 10.dp, vertical = 8.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = Arrangement.spacedBy(6.dp),
+	) {
+		Canvas(Modifier.size(width = 36.dp, height = 24.dp)) {
+			val cell = size.width / 3f
+			drawRect(fg.copy(alpha = 0.25f), topLeft = Offset.Zero, size = Size(size.width, cell * 2f), style = Stroke(1.dp.toPx()))
+			drawRect(fg, topLeft = Offset.Zero, size = Size(cell * w, cell * h))
+		}
+		BasicText(
+			"$w×$h",
+			style = TextStyle(fontFamily = QdFonts.Mono, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, color = fg),
+		)
 	}
 }
 

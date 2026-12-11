@@ -27,7 +27,19 @@ data class Tile(
 	val openWith: String = "auto",
 	/** Fallback tile colour (ARGB) when no icon image is cached. */
 	val color: Int? = null,
+	/** Size in grid cells. Only 1x1, 2x1, 3x1 and 2x2 are valid (see [TileSize]); anything else counts as 1x1. */
+	val w: Int = 1,
+	val h: Int = 1,
 )
+
+/** The four tile sizes: normal, wide, full row, big square. */
+object TileSize {
+	val all = listOf(1 to 1, 2 to 1, 3 to 1, 2 to 2)
+	fun valid(w: Int, h: Int) = (w to h) in all
+}
+
+val Tile.spanW: Int get() = if (TileSize.valid(w, h)) w else 1
+val Tile.spanH: Int get() = if (TileSize.valid(w, h)) h else 1
 
 @Serializable
 data class Store(
