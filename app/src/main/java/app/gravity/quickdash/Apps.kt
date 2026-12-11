@@ -36,3 +36,11 @@ object PickerIcons {
 		return IconRenderer.renderApp(icon).also { cache.put(e.pkg, it) }
 	}
 }
+
+/** Fresh render of an installed app's current icon (for "refresh icon"); null if not installed. */
+fun renderPackage(ctx: Context, pkg: String): Rendered? = try {
+	val pm = ctx.packageManager
+	IconRenderer.renderApp(pm.getApplicationIcon(pkg))
+} catch (e: Exception) {
+	null
+}

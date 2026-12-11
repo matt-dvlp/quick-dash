@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,7 +82,10 @@ fun DashScreen(vm: DashViewModel) {
 	var addSheet by remember { mutableStateOf(false) }
 	var addLink by remember { mutableStateOf<Shared?>(null) }
 	var picker by remember { mutableStateOf(false) }
+	var editing by remember { mutableStateOf(false) }
+	var editTile by remember { mutableStateOf<Tile?>(null) }
 	BackHandler(sheet || addSheet) { sheet = false; addSheet = false }
+	BackHandler(editing && !sheet && !addSheet) { editing = false }
 
 	// A link shared into the app from the Share menu opens the "new link" page.
 	val shared by vm.shared.collectAsStateWithLifecycle()
@@ -106,18 +110,23 @@ fun DashScreen(vm: DashViewModel) {
 
 	Box(Modifier.fillMaxSize().background(QdColors.Bg)) {
 		Column(Modifier.fillMaxSize()) {
-			Header(group.name, count, s.groups.size, page)
+			Header(group.name, count, s.groups.size, page, editing)
 			HorizontalPager(pager, Modifier.weight(1f)) { p ->
 				val g = s.groups[p]
 				TileGrid(
 					tiles = s.tiles.filter { it.groupId == g.id },
+					editing = editing,
 					onOpen = { t -> openTile(ctx, t); vm.countOpen(t.id) },
+					onEdit = { t -> editTile = t },
+					onRemove = { t -> prompt = Prompt.RemoveTile(t.id, t.title) },
+					onReorder = { ids -> vm.reorderTiles(g.id, ids) },
 				)
 			}
 			Dock(
+				editing = editing,
 				onSearch = { soon(ctx) },
 				onGroups = { sheet = true },
-				onEdit = { soon(ctx) },
+				onEdit = { editing = !editing },
 				onAdd = { addSheet = true },
 			)
 		}
@@ -143,6 +152,30 @@ fun DashScreen(vm: DashViewModel) {
 				onDismiss = { sheet = false },
 			)
 		}
+		editTile?.let { t ->
+			EditTileScreen(
+				tile = t,
+				groups = s.groups,
+				onCancel = { editTile = null },
+				onRemove = { prompt = Prompt.RemoveTile(t.id, t.title) },
+				onSave = { updated, change, fresh ->
+					editTile = null
+					scope.launch {
+						val saved = withContext(Dispatchers.IO) {
+							when (change) {
+								IconChange.NEW -> if (fresh != null) {
+									IconStore.save(ctx, updated.id, fresh.bitmap)
+									updated.copy(hasIcon = true, color = fresh.color)
+								} else updated
+								IconChange.LETTER -> { IconStore.delete(ctx, updated.id); updated.copy(hasIcon = false, color = null) }
+								IconChange.KEEP -> updated
+							}
+						}
+						vm.updateTile(saved)
+					}
+				},
+			)
+		}
 		prompt?.let { p ->
 			when (p) {
 				is Prompt.NewGroup -> NamePrompt("NEW GROUP", "", "OK", onCancel = { prompt = null }) { name ->
@@ -154,6 +187,16 @@ fun DashScreen(vm: DashViewModel) {
 				is Prompt.Rename -> NamePrompt("RENAME GROUP", p.name, "SAVE", onCancel = { prompt = null }) { name ->
 					prompt = null
 					vm.renameGroup(p.id, name)
+				}
+				is Prompt.RemoveTile -> ConfirmPrompt(
+					title = "REMOVE ${p.name.uppercase()}?",
+					body = "It disappears from the dashboard. The site or app itself is not touched.",
+					confirm = "REMOVE",
+					onCancel = { prompt = null },
+				) {
+					prompt = null
+					editTile = null
+					vm.removeTile(p.id)
 				}
 				is Prompt.Delete -> ConfirmPrompt(
 					title = "DELETE ${p.name.uppercase()}?",
@@ -201,7 +244,7 @@ fun DashScreen(vm: DashViewModel) {
 }
 
 @Composable
-private fun Header(name: String, count: Int, groups: Int, page: Int) {
+private fun Header(name: String, count: Int, groups: Int, page: Int, editing: Boolean) {
 	Column(Modifier.statusBarsPadding()) {
 		Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp)) {
 			BasicText(
@@ -219,7 +262,7 @@ private fun Header(name: String, count: Int, groups: Int, page: Int) {
 				),
 			)
 			BasicText(
-				String.format(Locale.US, "%02d LINKS", count),
+				String.format(Locale.US, "%02d LINKS", count) + if (editing) "  ·  EDITING: DRAG TO REORDER, TAP TO EDIT" else "",
 				style = TextStyle(
 					fontFamily = QdFonts.Mono,
 					fontSize = 11.sp,
@@ -281,6 +324,7 @@ private sealed class Prompt {
 	data object NewGroup : Prompt()
 	class Rename(val id: String, val name: String) : Prompt()
 	class Delete(val id: String, val name: String, val links: Int) : Prompt()
+	class RemoveTile(val id: String, val name: String) : Prompt()
 }
 
 @Composable
@@ -447,8 +491,30 @@ private fun openTile(ctx: Context, t: Tile) {
 		return
 	}
 	val u = t.url ?: return
+	val uri = Uri.parse(u)
 	try {
-		ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		if (t.openWith == "browser") {
+			val i = Intent(Intent.ACTION_VIEW, uri).apply {
+				selector = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER)
+				addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+			}
+			ctx.startActivity(i)
+		} else {
+			// Auto: an installed app that handles the link (API 30+), else whatever opens it (browser).
+			var started = false
+			if (Build.VERSION.SDK_INT >= 30) {
+				try {
+					ctx.startActivity(
+						Intent(Intent.ACTION_VIEW, uri)
+							.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER),
+					)
+					started = true
+				} catch (e: ActivityNotFoundException) {
+					// no handler app: fall through to the browser
+				}
+			}
+			if (!started) ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+		}
 	} catch (e: ActivityNotFoundException) {
 		Toast.makeText(ctx, "No app can open this link", Toast.LENGTH_SHORT).show()
 	}

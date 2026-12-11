@@ -130,7 +130,7 @@ private fun Message(text: String) {
 }
 
 @Composable
-private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
+fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
 	BasicText(
 		label,
 		modifier = Modifier

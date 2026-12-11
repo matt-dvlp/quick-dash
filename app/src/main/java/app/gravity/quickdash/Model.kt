@@ -23,6 +23,8 @@ data class Tile(
 	val opens: Int = 0,
 	/** True when icons/<id>.png exists (rendered flush tile image). */
 	val hasIcon: Boolean = false,
+	/** auto = installed handler app if any, else browser; browser = always the browser. */
+	val openWith: String = "auto",
 	/** Fallback tile colour (ARGB) when no icon image is cached. */
 	val color: Int? = null,
 )

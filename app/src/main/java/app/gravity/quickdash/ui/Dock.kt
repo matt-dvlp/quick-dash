@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 
 /** Bottom dock M1: SEARCH / GROUPS / EDIT / ADD (ADD is the accent block). */
 @Composable
-fun Dock(onSearch: () -> Unit, onGroups: () -> Unit, onEdit: () -> Unit, onAdd: () -> Unit) {
+fun Dock(editing: Boolean, onSearch: () -> Unit, onGroups: () -> Unit, onEdit: () -> Unit, onAdd: () -> Unit) {
 	Column(
 		Modifier
 			.fillMaxWidth()
@@ -39,7 +39,7 @@ fun Dock(onSearch: () -> Unit, onGroups: () -> Unit, onEdit: () -> Unit, onAdd: 
 		Row(Modifier.fillMaxWidth().height(66.dp)) {
 			DockCell("SEARCH", 1f, QdColors.Surface, QdColors.Text, onSearch, ::iconSearch)
 			DockCell("GROUPS", 1f, QdColors.Surface, QdColors.Text, onGroups, ::iconGroups)
-			DockCell("EDIT", 1f, QdColors.Surface, QdColors.Text, onEdit, ::iconEdit)
+			DockCell(if (editing) "DONE" else "EDIT", 1f, QdColors.Surface, if (editing) QdColors.Accent else QdColors.Text, onEdit, ::iconEdit)
 			DockCell("ADD", 1.3f, QdColors.Accent, QdColors.OnAccent, onAdd, ::iconPlus, divider = false)
 		}
 	}

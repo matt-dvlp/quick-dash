@@ -66,6 +66,30 @@ class DashViewModel(app: Application) : AndroidViewModel(app) {
 		viewModelScope.launch(Dispatchers.IO) { gone.forEach { IconStore.delete(ctx, it.id) } }
 	}
 
+	/** Saves an edited tile. Changing group moves it to the end of the new group. */
+	fun updateTile(t: Tile) = change { st ->
+		val old = st.tiles.firstOrNull { it.id == t.id } ?: return@change st
+		if (old.groupId == t.groupId) st.copy(tiles = st.tiles.map { if (it.id == t.id) t else it })
+		else st.copy(tiles = st.tiles.filter { it.id != t.id } + t)
+	}
+
+	fun removeTile(id: String) {
+		change { st -> st.copy(tiles = st.tiles.filter { it.id != id }) }
+		val ctx = getApplication<Application>()
+		viewModelScope.launch(Dispatchers.IO) { IconStore.delete(ctx, id) }
+	}
+
+	/** New order for the tiles of one group (ids in display order). */
+	fun reorderTiles(groupId: String, ids: List<String>) = change { st ->
+		val byId = st.tiles.associateBy { it.id }
+		val ordered = ids.mapNotNull { byId[it] }
+		if (ordered.size != st.tiles.count { it.groupId == groupId } || ordered.any { it.groupId != groupId }) st
+		else {
+			var k = 0
+			st.copy(tiles = st.tiles.map { if (it.groupId == groupId) ordered[k++] else it })
+		}
+	}
+
 	fun addTiles(list: List<Tile>) = change { it.copy(tiles = it.tiles + list) }
 
 	fun addTile(tile: Tile) = change { it.copy(tiles = it.tiles + tile) }
