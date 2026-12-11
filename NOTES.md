@@ -25,3 +25,4 @@ Package `app.gravity.quickdash` (hyphen is illegal in a package id). Local clone
 ## Status log
 - 2026-12-11: slice 0 built and signed by CI (run 48694213159); cert SHA-256 4c:c2:b8:8e…32:18:35:6 matches the local keystore. Palette 3 in use.
 - 2026-12-11: slices 1+2 built (data model, LinkRepo JSON, flush grid, dock, group pager, GROUPS sheet). ADD = temporary demo tile; SEARCH/EDIT show a toast. "+ NEW GROUP" makes "Group N" (rename in the groups slice).
+- 2026-12-11: slice 3 built: ADD chooser (WEB LINK / APP FROM PHONE next), AddLinkScreen (URL+name+live tile preview), LinkFetch (title: og:site_name→title; icon: apple-touch → manifest → rel=icon → /favicon.ico, no SVG), IconRenderer (opaque ≥100px = full-bleed, else logo at 62% on cream/dark by luminance), Share target (text/plain, first URL), singleTop. Tile images in filesDir/icons/<id>.png. Phone test pending. Next: app picker (slice "apps").
